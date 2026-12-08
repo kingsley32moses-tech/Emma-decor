@@ -1,0 +1,161 @@
+import express from 'express';
+import cors from 'cors';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+
+const app = express();
+const PORT = Number(process.env.PORT || 3001);
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+const DATA_DIR = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
+const DB_FILE = path.join(DATA_DIR, 'store.json');
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const pgPool = DATABASE_URL ? new pg.Pool({
+  connectionString: DATABASE_URL,
+  ssl: process.env.PGSSL === 'disable' ? false : (process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined),
+  max: Number(process.env.PG_POOL_SIZE || 5), idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000
+}) : null;
+const TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+const sessions = new Map();
+const rateBuckets = new Map();
+app.disable('x-powered-by');
+const allowedOrigins=(process.env.ALLOWED_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean);
+app.use(cors({origin:(origin,cb)=>{const sameRenderOrigin=!!process.env.RENDER_EXTERNAL_URL&&origin===process.env.RENDER_EXTERNAL_URL;if(!origin||sameRenderOrigin||allowedOrigins.includes(origin)||(!allowedOrigins.length&&/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)))return cb(null,true);return cb(new Error('Origin not allowed'));}}));
+app.use(express.json({ limit: '1mb' }));
+app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');next();});
+
+const emptyStore = () => ({ users: [], events: [], catalogue: [], inventory: [], quotes: [], messages: [], notifications: [], audit: [] });
+let store = emptyStore();
+let writeQueue = Promise.resolve();
+const id = () => crypto.randomUUID();
+const clean = value => typeof value === 'string' ? value.trim() : '';
+const now = () => new Date().toISOString();
+const publicUser = u => ({ id:u.id, name:u.name, email:u.email, role:u.role, permissions:u.permissions || [] });
+async function persist(){
+  const snapshot = JSON.stringify(store);
+  writeQueue = writeQueue.then(async()=>{
+    if (pgPool) {
+      await pgPool.query(`INSERT INTO emma_app_state (state_key,payload,updated_at) VALUES ('primary',$1::jsonb,NOW()) ON CONFLICT (state_key) DO UPDATE SET payload=EXCLUDED.payload,updated_at=NOW()`, [snapshot]);
+      return;
+    }
+    await fs.mkdir(DATA_DIR,{recursive:true});
+    const temp = `${DB_FILE}.${process.pid}.tmp`;
+    await fs.writeFile(temp,JSON.stringify(store,null,2),{mode:0o600});
+    await fs.rename(temp,DB_FILE);
+  });
+  return writeQueue;
+}
+async function initialise(){
+  if (process.env.NODE_ENV === 'production' && !pgPool) throw new Error('DATABASE_URL is required in production; refusing to start with local JSON storage.');
+  if (pgPool) {
+    await pgPool.query(`CREATE TABLE IF NOT EXISTS emma_app_state (state_key text PRIMARY KEY,payload jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT NOW())`);
+    const result = await pgPool.query("SELECT payload FROM emma_app_state WHERE state_key='primary'");
+    if (result.rows[0]) store = { ...emptyStore(), ...result.rows[0].payload };
+    else await persist();
+  } else {
+    await fs.mkdir(DATA_DIR,{recursive:true});
+    try { store = { ...emptyStore(), ...JSON.parse(await fs.readFile(DB_FILE,'utf8')) }; }
+    catch (e) { if(e.code !== 'ENOENT') throw e; await persist(); }
+  }
+  const adminEmail = clean(process.env.ADMIN_EMAIL).toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD || '';
+  if(process.env.NODE_ENV === 'production' && adminEmail && adminPassword.length < 16) throw new Error('ADMIN_PASSWORD must be at least 16 characters in production.');
+  if(adminEmail && adminPassword && !store.users.some(u=>u.email===adminEmail)){
+    store.users.push({id:id(),name:clean(process.env.ADMIN_NAME)||'Business Owner',email:adminEmail,passwordHash:hashPassword(adminPassword),role:'admin',permissions:['*'],createdAt:now(),active:true});
+    await persist();
+    console.log(`Initial admin account created for ${adminEmail}`);
+  }
+}
+function hashPassword(password, salt=crypto.randomBytes(16).toString('hex')){
+  const hash=crypto.scryptSync(password,salt,64).toString('hex'); return `${salt}:${hash}`;
+}
+function verifyPassword(password, encoded){
+  const [salt,hex]=String(encoded||'').split(':'); if(!salt||!hex)return false;
+  const actual=crypto.scryptSync(password,salt,64); const expected=Buffer.from(hex,'hex');
+  return actual.length===expected.length && crypto.timingSafeEqual(actual,expected);
+}
+function rateLimit(req,res,next){
+  const key=`${req.ip}:${req.path}`; const t=Date.now(); const b=rateBuckets.get(key)||{start:t,count:0};
+  if(t-b.start>60000){b.start=t;b.count=0;} b.count++;rateBuckets.set(key,b);
+  if(b.count>30)return res.status(429).json({error:'Too many attempts. Please wait and try again.'}); next();
+}
+function optionalAuth(req,res,next){
+  const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+  const session=sessions.get(token);
+  if(session && session.expires>=Date.now()) { const user=store.users.find(u=>u.id===session.userId && u.active); if(user) req.user=user; }
+  next();
+}
+function auth(req,res,next){
+  const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,''); const session=sessions.get(token);
+  if(!session || session.expires<Date.now()){if(token)sessions.delete(token);return res.status(401).json({error:'Please sign in to continue.'});}
+  const user=store.users.find(u=>u.id===session.userId && u.active);
+  if(!user)return res.status(401).json({error:'This account is unavailable.'}); req.user=user; next();
+}
+function permit(permission){return (req,res,next)=>{
+  const p=req.user.permissions||[]; if(req.user.role==='admin'||p.includes('*')||p.includes(permission))return next();
+  return res.status(403).json({error:'Your account does not have permission for this action.'});
+};}
+function audit(actor,action,entity,entityId){store.audit.push({id:id(),actorId:actor?.id||null,action,entity,entityId,createdAt:now()}); if(store.audit.length>5000)store.audit=store.audit.slice(-5000);}
+function validDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(`${value}T00:00:00Z`);return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===value&&value>=new Date().toISOString().slice(0,10);}
+function safeEvent(body){
+ const name=clean(body.name),type=clean(body.type),person=clean(body.person),contact=clean(body.contact),date=clean(body.date);
+ if(!name||!type||!person||!contact||!validDate(date))return null;
+ return {name:name.slice(0,120),type:type.slice(0,60),person:person.slice(0,120),contact:contact.slice(0,180),date,venue:clean(body.venue).slice(0,240),notes:clean(body.notes).slice(0,5000),budget:Math.max(0,Math.min(Number(body.budget)||0,100000000000)),guestCount:Math.max(0,Math.min(parseInt(body.guestCount,10)||0,100000)),selected:Array.isArray(body.selected)?body.selected.slice(0,100):[]};
+}
+app.get('/api/health',async(_,res)=>{try{if(pgPool)await pgPool.query('SELECT 1');res.json({ok:true,service:"Emma's Decor MW API",storage:pgPool?'postgresql-jsonb':'persistent-json-fallback',version:4});}catch(error){console.error('Health check database failure:',error.message);res.status(503).json({ok:false,service:"Emma's Decor MW API",error:'Database unavailable'});}});
+
+// Public enquiry intake: a request is received, but no date is reserved or confirmed.
+app.post('/api/event-requests',rateLimit,optionalAuth,async(req,res)=>{
+ const data=safeEvent(req.body||{}); if(!data)return res.status(400).json({error:'Event name, occasion, contact name, phone or email, and a valid future preferred date are required.'});
+ const event={id:id(),...data,status:'Submitted',createdAt:now(),updatedAt:now(),customerId:req.user?.id||null,source:'public-enquiry'};
+ store.events.push(event);store.notifications.push({id:id(),userId:null,eventId:event.id,title:'New event enquiry',body:`${event.name} has been submitted for review.`,createdAt:now(),read:false});
+ audit(null,'event.submitted','event',event.id);await persist();res.status(201).json({received:true,event:{id:event.id,status:event.status,createdAt:event.createdAt},message:'Your enquiry has been received. The date is not confirmed until the business approves it.'});
+});
+app.post('/api/auth/register',rateLimit,async(req,res)=>{
+ const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase(),password=String(req.body?.password||'');
+ if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||password.length<10)return res.status(400).json({error:'Provide a name, valid email and password of at least 10 characters.'});
+ if(store.users.some(u=>u.email===email))return res.status(409).json({error:'An account with this email already exists.'});
+ const user={id:id(),name:name.slice(0,100),email,passwordHash:hashPassword(password),role:'customer',permissions:[],active:true,createdAt:now()};store.users.push(user);audit(user,'account.registered','user',user.id);await persist();
+ const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{userId:user.id,expires:Date.now()+TOKEN_TTL_MS});res.status(201).json({token,expiresIn: TOKEN_TTL_MS/1000,user:publicUser(user)});
+});
+app.post('/api/auth/login',rateLimit,(req,res)=>{
+ const email=clean(req.body?.email).toLowerCase(),password=String(req.body?.password||'');const user=store.users.find(u=>u.email===email&&u.active);
+ if(!user||!verifyPassword(password,user.passwordHash))return res.status(401).json({error:'Email or password is incorrect.'});
+ const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{userId:user.id,expires:Date.now()+TOKEN_TTL_MS});res.json({token,expiresIn:TOKEN_TTL_MS/1000,user:publicUser(user)});
+});
+app.get('/api/auth/me',auth,(req,res)=>res.json({user:publicUser(req.user)}));
+app.post('/api/auth/logout',auth,(req,res)=>{const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');sessions.delete(token);res.json({ok:true});});
+
+app.get('/api/admin/events',auth,permit('events.read.all'),(req,res)=>res.json({events:store.events.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}));
+app.get('/api/events',auth,(req,res)=>{const rows=req.user.role==='admin'||req.user.permissions?.includes('events.read.all')?store.events:store.events.filter(e=>e.customerId===req.user.id);res.json({events:rows});});
+app.patch('/api/events/:id/status',auth,permit('events.review'),async(req,res)=>{
+ const allowed=['Under review','Quote prepared','Awaiting customer confirmation','Confirmed','Completed','Declined'];const status=clean(req.body?.status);if(!allowed.includes(status))return res.status(400).json({error:'Unsupported event status.'});
+ const event=store.events.find(e=>e.id===req.params.id);if(!event)return res.status(404).json({error:'Event not found.'});event.status=status;event.updatedAt=now();audit(req.user,'event.status_changed','event',event.id);store.notifications.push({id:id(),userId:event.customerId,eventId:event.id,title:'Event status updated',body:`Your event is now marked: ${status}.`,createdAt:now(),read:false});await persist();res.json({event});
+});
+app.get('/api/availability',rateLimit,(req,res)=>{
+ const date=clean(req.query.date);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return res.status(400).json({error:'Provide a date in YYYY-MM-DD format.'});
+ const blocked=store.events.filter(e=>e.date===date&&['Confirmed','Awaiting customer confirmation'].includes(e.status)).map(e=>({eventId:e.id,status:e.status}));res.json({date,availability:blocked.length?'needs-business-review':'no-confirmed-booking-recorded',note:'This is not a live availability guarantee. The business must verify venue, staff and stock before confirming.',conflicts:blocked.length});
+});
+app.get('/api/catalogue',(_,res)=>res.json({items:store.catalogue}));
+app.post('/api/catalogue',auth,permit('catalogue.manage'),async(req,res)=>{const name=clean(req.body?.name),price=Number(req.body?.price);if(!name||!Number.isFinite(price)||price<0)return res.status(400).json({error:'A name and non-negative price are required.'});const item={id:id(),name:name.slice(0,120),category:clean(req.body.category).slice(0,60),description:clean(req.body.description).slice(0,1000),price,currency:'MWK',active:true,createdAt:now()};store.catalogue.push(item);audit(req.user,'catalogue.created','catalogue',item.id);await persist();res.status(201).json({item});});
+app.get('/api/inventory',auth,permit('inventory.manage'),(req,res)=>res.json({items:store.inventory}));
+app.post('/api/inventory',auth,permit('inventory.manage'),async(req,res)=>{const name=clean(req.body?.name),quantity=Number(req.body?.quantity);if(!name||!Number.isInteger(quantity)||quantity<0)return res.status(400).json({error:'Provide an item name and a non-negative whole-number quantity.'});const item={id:id(),name:name.slice(0,120),catalogueId:clean(req.body.catalogueId)||null,quantity,unit:clean(req.body.unit).slice(0,30)||'units',location:clean(req.body.location).slice(0,120),createdAt:now(),updatedAt:now()};store.inventory.push(item);audit(req.user,'inventory.created','inventory',item.id);await persist();res.status(201).json({item});});
+app.post('/api/inventory/check',auth,permit('inventory.manage'),(req,res)=>{const date=clean(req.body?.date),requests=Array.isArray(req.body?.items)?req.body.items:[];if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!requests.length)return res.status(400).json({error:'Provide a preferred date and requested inventory items.'});const results=requests.map(r=>{const stock=store.inventory.find(x=>x.id===r.inventoryId);const requested=Math.max(0,Number(r.quantity)||0);return {inventoryId:r.inventoryId,requested,onHand:stock?.quantity??0,available:!!stock&&requested<=stock.quantity};});res.json({date,results,allAvailable:results.every(x=>x.available),note:'This is a stock-count check only. It does not reserve inventory or account for unrecorded/offline bookings.'});});
+app.get('/api/quotes',auth,permit('quotes.read'),(req,res)=>res.json({quotes:store.quotes.filter(q=>req.user.role==='admin'||q.customerId===req.user.id)}));
+app.post('/api/quotes',auth,permit('quotes.manage'),async(req,res)=>{const event=store.events.find(e=>e.id===req.body?.eventId);if(!event)return res.status(404).json({error:'Related event not found.'});const lines=Array.isArray(req.body.lines)?req.body.lines.slice(0,100):[];if(!lines.length||lines.some(x=>!clean(x.description)||!Number.isFinite(Number(x.quantity))||Number(x.quantity)<=0||!Number.isFinite(Number(x.unitPrice))||Number(x.unitPrice)<0))return res.status(400).json({error:'Add valid quote lines with description, quantity and unit price.'});const quote={id:id(),eventId:event.id,customerId:event.customerId,lines:lines.map(x=>({description:clean(x.description).slice(0,180),quantity:Number(x.quantity),unitPrice:Number(x.unitPrice)})),total:lines.reduce((s,x)=>s+Number(x.quantity)*Number(x.unitPrice),0),status:'Draft',validUntil:clean(req.body.validUntil),terms:clean(req.body.terms).slice(0,2000),createdAt:now(),createdBy:req.user.id};store.quotes.push(quote);audit(req.user,'quote.created','quote',quote.id);await persist();res.status(201).json({quote});});
+app.get('/api/messages/:eventId',auth,(req,res)=>{const event=store.events.find(e=>e.id===req.params.eventId);if(!event)return res.status(404).json({error:'Event not found.'});if(req.user.role!=='admin'&&event.customerId!==req.user.id&&!req.user.permissions?.includes('messages.read.all'))return res.status(403).json({error:'Not allowed.'});res.json({messages:store.messages.filter(m=>m.eventId===event.id)});});
+app.post('/api/messages/:eventId',auth,async(req,res)=>{const event=store.events.find(e=>e.id===req.params.eventId);if(!event)return res.status(404).json({error:'Event not found.'});if(req.user.role!=='admin'&&event.customerId!==req.user.id)return res.status(403).json({error:'Not allowed.'});const body=clean(req.body?.body);if(!body||body.length>5000)return res.status(400).json({error:'Message must contain 1–5000 characters.'});const message={id:id(),eventId:event.id,senderId:req.user.id,body,createdAt:now()};store.messages.push(message);await persist();res.status(201).json({message});});
+app.get('/api/team',auth,permit('team.manage'),(req,res)=>res.json({members:store.users.filter(u=>u.role!=='customer').map(publicUser)}));
+app.post('/api/team',auth,permit('team.manage'),async(req,res)=>{const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase(),password=String(req.body?.temporaryPassword||'');const allowed=['events.read.all','events.review','catalogue.manage','inventory.manage','quotes.read','quotes.manage','messages.read.all','team.manage','reports.read'];const permissions=Array.isArray(req.body?.permissions)?[...new Set(req.body.permissions.filter(p=>allowed.includes(p)))]:[];if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||password.length<10)return res.status(400).json({error:'Provide a name, valid email and temporary password of at least 10 characters.'});if(store.users.some(u=>u.email===email))return res.status(409).json({error:'An account with this email already exists.'});const user={id:id(),name,email,passwordHash:hashPassword(password),role:'manager',permissions,active:true,createdAt:now()};store.users.push(user);audit(req.user,'team.member_created','user',user.id);await persist();res.status(201).json({member:publicUser(user)});});
+app.get('/api/admin/summary',auth,permit('reports.read'),(req,res)=>res.json({events:store.events.length,submitted:store.events.filter(e=>e.status==='Submitted').length,confirmed:store.events.filter(e=>e.status==='Confirmed').length,customers:store.users.filter(u=>u.role==='customer').length,quotes:store.quotes.length}));
+// Serve the compiled React application from the same Render web service.
+app.use(express.static(DIST_DIR,{index:false,maxAge:process.env.NODE_ENV==='production'?'1h':0}));
+app.get('*',(req,res,next)=>{if(req.path.startsWith('/api'))return res.status(404).json({error:'API route not found.'});res.sendFile(path.join(DIST_DIR,'index.html'),error=>{if(error)next(error);});});
+app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'An unexpected server error occurred.'});});
+initialise().then(()=>app.listen(PORT,'0.0.0.0',()=>console.log(`Emma's Decor web service listening on ${PORT} (${pgPool?'PostgreSQL':'JSON fallback'})`))).catch(err=>{console.error('API startup failed:',err);process.exit(1);});
+
+process.on('SIGTERM',async()=>{if(pgPool)await pgPool.end();process.exit(0);});
+process.on('SIGINT',async()=>{if(pgPool)await pgPool.end();process.exit(0);});

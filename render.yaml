@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: emmas-decor-mw
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: emmas-decor-db
+          property: connectionString
+      - key: ADMIN_NAME
+        value: Business Owner
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: PG_POOL_SIZE
+        value: "5"
+
+databases:
+  - name: emmas-decor-db
+    databaseName: emmas_decor
+    user: emmas_decor_user
+    plan: 256mb
+    region: singapore
