@@ -13,6 +13,22 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const DATA_DIR = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 const DB_FILE = path.join(DATA_DIR, 'store.json');
 const DATABASE_URL = process.env.DATABASE_URL || '';
+function inspectDatabaseUrl(value) {
+  if (!value) return { configured: false };
+  try {
+    const parsed = new URL(value);
+    return {
+      configured: true,
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port || '(default)',
+      database: parsed.pathname.replace(/^\//, '') || '(missing)'
+    };
+  } catch {
+    return { configured: true, invalid: true };
+  }
+}
+const databaseTarget = inspectDatabaseUrl(DATABASE_URL);
 const pgPool = DATABASE_URL ? new pg.Pool({
   connectionString: DATABASE_URL,
   ssl: process.env.PGSSL === 'disable' ? false : (process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined),
@@ -51,6 +67,11 @@ async function persist(){
 async function initialise(){
   if (process.env.NODE_ENV === 'production' && !pgPool) throw new Error('DATABASE_URL is required in production; refusing to start with local JSON storage.');
   if (pgPool) {
+    // Log only non-secret connection metadata so deployment configuration can be diagnosed safely.
+    console.log('Database connection target:', JSON.stringify(databaseTarget));
+    if (databaseTarget.invalid || !databaseTarget.hostname || !['postgres:', 'postgresql:'].includes(databaseTarget.protocol)) {
+      throw new Error('DATABASE_URL is not a valid PostgreSQL connection URL. Copy the complete URI from Supabase Connect → Session pooler.');
+    }
     await pgPool.query(`CREATE TABLE IF NOT EXISTS emma_app_state (state_key text PRIMARY KEY,payload jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT NOW())`);
     await pgPool.query('ALTER TABLE emma_app_state ENABLE ROW LEVEL SECURITY');
     const result = await pgPool.query("SELECT payload FROM emma_app_state WHERE state_key='primary'");

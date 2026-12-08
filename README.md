@@ -62,3 +62,10 @@ Production refuses to start without `DATABASE_URL`; local development can use th
 The API supports customer registration/login, event enquiry intake, customer event ownership/listing, event status review, catalogue and inventory API foundations, quote creation, event messages, team member creation and a health endpoint. Only the event enquiry/account/review path is substantially connected to the visible UI. Other admin sections still contain explanatory or preview content. Inventory checks do not reserve stock; availability is advisory; no payment gateway, email/SMS/WhatsApp delivery, quote acceptance, automated reservation, or full operational notification workflow is implemented.
 
 The current frontend still has local-only draft/profile/demo notification behaviours. Treat this as a deployable pilot foundation, not a fully completed event-management SaaS. Replace sample catalogue entries, prices and photography with business-approved material before public launch. Test customer/admin workflows on desktop and Android after deployment.
+
+### Render database connection diagnostics
+
+At startup, the API prints only the parsed database protocol, hostname, port, and database name. It never prints the database username or password. If the log reports an unexpected hostname (for example `base`), Render is supplying a different `DATABASE_URL` from the intended Supabase Session Pooler URI. Check the service's Environment page and any environment groups or Blueprint overrides. The URL must be the complete PostgreSQL URI copied from Supabase **Connect → Session pooler**. Do not paste credentials into logs or support chats.
+
+The `render.yaml` build/start commands apply when the service is created or synchronized from the Blueprint. If the Render dashboard has manually configured build or start commands, those dashboard settings can take precedence. The `yarn` versus `npm` command shown in logs is not itself the cause of a PostgreSQL hostname resolution error.
+
