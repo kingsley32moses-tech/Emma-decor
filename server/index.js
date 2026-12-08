@@ -52,6 +52,7 @@ async function initialise(){
   if (process.env.NODE_ENV === 'production' && !pgPool) throw new Error('DATABASE_URL is required in production; refusing to start with local JSON storage.');
   if (pgPool) {
     await pgPool.query(`CREATE TABLE IF NOT EXISTS emma_app_state (state_key text PRIMARY KEY,payload jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT NOW())`);
+    await pgPool.query('ALTER TABLE emma_app_state ENABLE ROW LEVEL SECURITY');
     const result = await pgPool.query("SELECT payload FROM emma_app_state WHERE state_key='primary'");
     if (result.rows[0]) store = { ...emptyStore(), ...result.rows[0].payload };
     else await persist();

@@ -1,44 +1,64 @@
-# Emma's Decor MW — Render deployment package
+# Emma's Decor MW — Render + Supabase deployment
 
-This repository is configured as a single Render web service: Render builds the React/Vite frontend, then the Express server serves the compiled frontend and `/api/*` endpoints from the same origin. PostgreSQL is provisioned through the included `render.yaml` blueprint.
+This project keeps the existing React/Vite frontend and Express API on Render and uses Supabase PostgreSQL for persistent application data. The backend continues using the `pg` PostgreSQL driver and the existing `emma_app_state` JSONB record, so the current application data shape and login/permission logic are preserved.
 
-## Deploy to Render
+## 1. Create the Supabase database
 
-1. Push the contents of this folder to a GitHub repository.
-2. In Render, choose **New → Blueprint**, connect that repository and select `render.yaml`.
-3. Review the Blueprint resources. It creates one Node web service and one managed PostgreSQL database. The selected Render plans may incur charges; review the current pricing before confirming.
-4. When prompted, enter `ADMIN_EMAIL`. Render generates `ADMIN_PASSWORD`; after the service is created, open the web service's **Environment** page and copy the generated password into a password manager. Do not put it in source control or send it in chat.
-5. Wait for the first deploy to finish. The service health check is `https://YOUR-SERVICE.onrender.com/api/health`; it should return `ok: true` and `storage: postgresql-jsonb`.
-6. Open the service URL, sign in using `ADMIN_EMAIL` and the generated `ADMIN_PASSWORD`, and change/rotate the bootstrap password through a secure operational process before inviting real customers. The current app does not yet provide a self-service owner password-change screen.
+1. Create a Supabase project and wait until its database is ready.
+2. In the Supabase dashboard, open **Connect**.
+3. For a backend hosted on Render, choose the **Session pooler** connection method if your Render service needs IPv4 compatibility. Copy the complete PostgreSQL connection string. Do not use the browser/client `anon` key as a database password.
+4. Keep the database password private. If it contains URL-reserved characters, use the URL-encoded password shown by Supabase or URL-encode it before placing it in a connection URI.
 
-## Render settings if creating the service manually
+The server creates `emma_app_state` automatically on first startup. The matching SQL is also in `server/schema.sql` if you prefer to create it manually in the Supabase SQL Editor.
 
-- Runtime: Node
-- Build command: `npm install && npm run build`
-- Start command: `npm start`
-- Health check path: `/api/health`
-- Required environment variables: `NODE_ENV=production`, `DATABASE_URL` (Render PostgreSQL internal connection string), `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 16 characters), `ADMIN_NAME` (optional), `PG_POOL_SIZE=5` (optional).
-- `PORT` is supplied automatically by Render. Do not hard-code it.
-- The frontend uses same-origin `/api` requests, so a separate `VITE_API_URL` is not needed for this single-service deployment.
+## 2. Configure Render
 
-## Local development
+This repository's `render.yaml` creates only the Render web service; it no longer provisions a Render PostgreSQL database.
+
+In the Render web service, open **Environment** and set:
+
+- `NODE_ENV` = `production`
+- `DATABASE_URL` = the complete Supabase **Session pooler** connection string
+- `ADMIN_EMAIL` = the business owner's sign-in email
+- `ADMIN_PASSWORD` = a unique secret of at least 16 characters
+- `ADMIN_NAME` = `Business Owner` (optional)
+- `PG_POOL_SIZE` = `5` (optional)
+
+Save and redeploy. Do not put the connection string or admin password in GitHub, source files, screenshots, or chat. The backend uses TLS for production database connections. The `/api/health` endpoint checks the PostgreSQL connection and should return `ok: true` with `storage: postgresql-jsonb`.
+
+## 3. Preserve and migrate existing records
+
+Do not delete the old Render database. If it is still accessible, migrate its state before allowing the new service to initialize an empty Supabase state row.
+
+Run the migration from a trusted local terminal with Node.js 20+ and dependencies installed:
+
+```bash
+SOURCE_DATABASE_URL='OLD_RENDER_POSTGRES_URL' DATABASE_URL='NEW_SUPABASE_SESSION_POOLER_URL' npm run migrate:postgres-to-supabase
+```
+
+The script copies the existing `primary` JSONB payload and refuses to overwrite a Supabase state row that already contains records. If the old Render database is suspended or inaccessible, do not assume the data has migrated; recover/export it from Render first. Keep the source unchanged until the new deployment and record counts have been checked.
+
+If the old source database cannot be accessed but you have a previous `server/data/store.json` backup, use the existing `npm run migrate:json-to-postgres` script with `DATABASE_URL` set to Supabase instead.
+
+## 4. Local development
 
 1. Install Node.js 20 or newer.
 2. Run `npm install`.
-3. Copy `.env.example` to `.env` and set local development values. Local mode can use the JSON fallback; production mode refuses to start without PostgreSQL.
+3. Copy `.env.example` to `.env` and configure local values.
 4. Run `npm run server` for the API and `npm run dev` for Vite in separate terminals.
 
-## Data and operational notes
+Production refuses to start without `DATABASE_URL`; local development can use the JSON fallback.
 
-- PostgreSQL is required in production. The service refuses to start without `DATABASE_URL`.
-- Existing application collections are currently persisted as one PostgreSQL JSONB state row (`emma_app_state`), preserving the existing app data shape. This is durable database storage but is not yet a normalized relational schema. Keep this service to one running instance; simultaneous multi-instance writes can overwrite one another.
-- Sessions and rate-limit counters are currently in server memory. A server restart invalidates active sign-ins; multiple instances are not supported safely until sessions and rate limiting move to shared persistent storage.
-- Render's filesystem is ephemeral. The production app does not rely on local JSON files; PostgreSQL is the source of truth.
-- Back up the database and restrict database credentials. Do not commit `.env`, database URLs, or owner passwords.
-- The health check tests PostgreSQL connectivity, not every feature in the website.
+## Data model and operational boundaries
+
+- Current records are stored in one PostgreSQL JSONB row (`emma_app_state`) to preserve the current application data model. This is not yet a normalized relational schema.
+- Keep the service to one running instance. The current in-memory sessions and JSONB whole-state writes are not safe for multi-instance concurrent operation; a server restart invalidates active sessions.
+- Supabase is the production source of truth after migration. Do not run the old Render database and Supabase as competing live write targets.
+- Back up the Supabase database and restrict access to database credentials.
+- The health check confirms database connectivity, not every business workflow.
 
 ## Connected functionality and current boundaries
 
 The API supports customer registration/login, event enquiry intake, customer event ownership/listing, event status review, catalogue and inventory API foundations, quote creation, event messages, team member creation and a health endpoint. Only the event enquiry/account/review path is substantially connected to the visible UI. Other admin sections still contain explanatory or preview content. Inventory checks do not reserve stock; availability is advisory; no payment gateway, email/SMS/WhatsApp delivery, quote acceptance, automated reservation, or full operational notification workflow is implemented.
 
-The current frontend still has local-only draft/profile/demo notification behaviours. Treat this as a deployable pilot foundation, not a fully completed event-management SaaS. Replace sample catalogue entries, prices and photography with business-approved material before public launch. Run customer/admin workflow tests on desktop and Android after deployment.
+The current frontend still has local-only draft/profile/demo notification behaviours. Treat this as a deployable pilot foundation, not a fully completed event-management SaaS. Replace sample catalogue entries, prices and photography with business-approved material before public launch. Test customer/admin workflows on desktop and Android after deployment.

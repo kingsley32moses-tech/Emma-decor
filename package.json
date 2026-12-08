@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "server": "node server/index.js",
     "migrate:json-to-postgres": "node server/migrate-json-to-postgres.js",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "migrate:postgres-to-supabase": "node server/migrate-postgres-to-supabase.js"
   },
   "dependencies": {
     "@vitejs/plugin-react": "4.3.4",

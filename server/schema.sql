@@ -7,3 +7,7 @@ CREATE TABLE IF NOT EXISTS emma_app_state (
   payload jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
+
+-- The Express backend connects with the database owner credentials.
+-- Enable RLS so the table is not exposed through Supabase's public Data API.
+ALTER TABLE emma_app_state ENABLE ROW LEVEL SECURITY;
