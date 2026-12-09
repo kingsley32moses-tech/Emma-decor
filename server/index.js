@@ -12,23 +12,36 @@ const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const DATA_DIR = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 const DB_FILE = path.join(DATA_DIR, 'store.json');
-const DATABASE_URL = process.env.DATABASE_URL || '';
-function inspectDatabaseUrl(value) {
-  if (!value) return { configured: false };
+const DATABASE_URL_RAW = process.env.DATABASE_URL || '';
+// Render dashboard values are sometimes pasted with surrounding quotes or
+// invisible directional/BOM characters. Normalize only these harmless wrappers.
+function normalizeDatabaseUrl(value) {
+  return String(value || '')
+    .replace(/[\u200B-\u200F\uFEFF]/g, '')
+    .trim()
+    .replace(/^([\"'])(.*)\1$/s, '$2')
+    .trim();
+}
+const DATABASE_URL = normalizeDatabaseUrl(DATABASE_URL_RAW);
+function inspectDatabaseUrl(value, rawValue = value) {
+  const diagnostics = {
+    configured: Boolean(rawValue),
+    rawLength: String(rawValue || '').length,
+    normalizedLength: String(value || '').length,
+    hasWhitespace: /\s/.test(String(rawValue || '')),
+    hasWrappingQuotes: /^\s*[\"']/.test(String(rawValue || '')),
+    hasInvisibleUnicode: /[\u200B-\u200F\uFEFF]/.test(String(rawValue || '')),
+    startsWithPostgresScheme: /^postgres(?:ql)?:\/\//i.test(String(value || ''))
+  };
+  if (!value) return diagnostics;
   try {
     const parsed = new URL(value);
-    return {
-      configured: true,
-      protocol: parsed.protocol,
-      hostname: parsed.hostname,
-      port: parsed.port || '(default)',
-      database: parsed.pathname.replace(/^\//, '') || '(missing)'
-    };
-  } catch {
-    return { configured: true, invalid: true };
+    return { ...diagnostics, protocol: parsed.protocol, hostname: parsed.hostname, port: parsed.port || '(default)', database: parsed.pathname.replace(/^\//, '') || '(missing)' };
+  } catch (error) {
+    return { ...diagnostics, invalid: true, parseError: String(error?.message || 'URL parse failed').slice(0, 120) };
   }
 }
-const databaseTarget = inspectDatabaseUrl(DATABASE_URL);
+const databaseTarget = inspectDatabaseUrl(DATABASE_URL, DATABASE_URL_RAW);
 const pgPool = DATABASE_URL ? new pg.Pool({
   connectionString: DATABASE_URL,
   ssl: process.env.PGSSL === 'disable' ? false : (process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined),
@@ -70,7 +83,7 @@ async function initialise(){
     // Log only non-secret connection metadata so deployment configuration can be diagnosed safely.
     console.log('Database connection target:', JSON.stringify(databaseTarget));
     if (databaseTarget.invalid || !databaseTarget.hostname || !['postgres:', 'postgresql:'].includes(databaseTarget.protocol)) {
-      throw new Error('DATABASE_URL is not a valid PostgreSQL connection URL. Copy the complete URI from Supabase Connect → Session pooler.');
+      throw new Error('DATABASE_URL could not be parsed as a PostgreSQL URL. Check the safe Database connection target diagnostics above; the password is never logged. Copy the URI from Supabase Connect → Session pooler and paste it without a DATABASE_URL= prefix.');
     }
     await pgPool.query(`CREATE TABLE IF NOT EXISTS emma_app_state (state_key text PRIMARY KEY,payload jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT NOW())`);
     await pgPool.query('ALTER TABLE emma_app_state ENABLE ROW LEVEL SECURITY');
