@@ -1,19 +1,9 @@
-databases:
-  - name: edutrack-db
-    plan: 0.5c-1g
-    diskSizeGB: 15
-    databaseName: edutrack
-    user: edutrack
-
 services:
   - type: web
-    name: edutrack
+    name: emmas-decor-mw
     runtime: node
-    plan: starter
-    disk:
-      name: edutrack-uploads
-      mountPath: /var/data/uploads
-      sizeGB: 1
+    plan: 0.5c-512mb
+    region: singapore
     buildCommand: npm install && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
@@ -21,23 +11,14 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: edutrack-db
-          property: connectionString
-      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_NAME
+        value: Business Owner
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
         generateValue: true
-      - key: UPLOAD_DIR
-        value: /var/data/uploads
-      - key: CLIENT_ORIGIN
-        sync: false
-      - key: PUBLIC_API_URL
-        sync: false
-      - key: TELCOMW_API_KEY
-        sync: false
-      - key: TELCOMW_IPN_URL
-        sync: false
-
-      - key: PLATFORM_ADMIN_EMAIL
-        sync: false
-      - key: PLATFORM_ADMIN_PASSWORD_HASH
-        sync: false
+      - key: PG_POOL_SIZE
+        value: "5"
+      - key: SESSION_TTL_DAYS
+        value: "30"

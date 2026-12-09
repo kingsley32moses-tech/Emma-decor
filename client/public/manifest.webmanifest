@@ -1,9 +1,0 @@
-{
-  "name": "Acedia School Platform",
-  "short_name": "Acedia",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#f6f8fb",
-  "theme_color": "#2868c7",
-  "description": "A connected learning and school management platform."
-}
