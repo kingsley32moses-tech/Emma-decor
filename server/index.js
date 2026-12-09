@@ -162,10 +162,21 @@ app.post('/api/auth/login',rateLimit,(req,res)=>{
  const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{userId:user.id,expires:Date.now()+TOKEN_TTL_MS});res.json({token,expiresIn:TOKEN_TTL_MS/1000,user:publicUser(user)});
 });
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:publicUser(req.user)}));
+app.patch('/api/auth/me',auth,async(req,res)=>{
+ const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase();
+ if(name.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({error:'Provide a name and valid email address.'});
+ if(store.users.some(u=>u.id!==req.user.id&&u.email===email))return res.status(409).json({error:'That email address is already linked to another account.'});
+ req.user.name=name.slice(0,100);req.user.email=email;audit(req.user,'account.profile_updated','user',req.user.id);await persist();res.json({user:publicUser(req.user)});
+});
 app.post('/api/auth/logout',auth,(req,res)=>{const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');sessions.delete(token);res.json({ok:true});});
 
 app.get('/api/admin/events',auth,permit('events.read.all'),(req,res)=>res.json({events:store.events.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}));
 app.get('/api/events',auth,(req,res)=>{const rows=req.user.role==='admin'||req.user.permissions?.includes('events.read.all')?store.events:store.events.filter(e=>e.customerId===req.user.id);res.json({events:rows});});
+app.post('/api/events/drafts',auth,async(req,res)=>{
+ const name=clean(req.body?.name)||`Untitled ${clean(req.body?.type)||'event'}`;
+ const event={id:id(),name:name.slice(0,120),type:clean(req.body?.type).slice(0,60)||'Other',person:clean(req.body?.person).slice(0,120),contact:clean(req.body?.contact).slice(0,180),date:/^\\d{4}-\\d{2}-\\d{2}$/.test(clean(req.body?.date))?clean(req.body.date):'',venue:clean(req.body?.venue).slice(0,240),notes:clean(req.body?.notes).slice(0,5000),budget:Math.max(0,Math.min(Number(req.body?.budget)||0,100000000000)),guestCount:Math.max(0,Math.min(parseInt(req.body?.guestCount,10)||0,100000)),selected:Array.isArray(req.body?.selected)?req.body.selected.slice(0,100):[],status:'Draft',createdAt:now(),updatedAt:now(),customerId:req.user.id,source:'customer-draft'};
+ store.events.push(event);audit(req.user,'event.draft_saved','event',event.id);await persist();res.status(201).json({event});
+});
 app.patch('/api/events/:id/status',auth,permit('events.review'),async(req,res)=>{
  const allowed=['Under review','Quote prepared','Awaiting customer confirmation','Confirmed','Completed','Declined'];const status=clean(req.body?.status);if(!allowed.includes(status))return res.status(400).json({error:'Unsupported event status.'});
  const event=store.events.find(e=>e.id===req.params.id);if(!event)return res.status(404).json({error:'Event not found.'});event.status=status;event.updatedAt=now();audit(req.user,'event.status_changed','event',event.id);store.notifications.push({id:id(),userId:event.customerId,eventId:event.id,title:'Event status updated',body:`Your event is now marked: ${status}.`,createdAt:now(),read:false});await persist();res.json({event});
