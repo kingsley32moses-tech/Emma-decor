@@ -112,3 +112,8 @@ The customer-facing workflow is: submit an event request → business reviews it
 The v12 update also adds a dedicated responsive registration/sign-in screen, sharper editorial styling, improved occasion cards, separate styling catalogue stage, clearer optional/required fields, and more explicit event progress guidance.
 
 Before deployment, run `npm install` and `npm run build` in the project directory, then deploy the same project root to Render. Keep the existing Supabase `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` environment variables. No schema migration is introduced by this frontend and request-flow update.
+
+
+## v13 customer experience update
+
+The v13 update makes the public planning journey celebration-led: visitors can begin choosing an occasion and styling before creating an account. A customer account is requested when they are ready to submit the completed event brief, so registration does not interrupt initial exploration. The registration form includes password visibility, confirmation and inline error feedback. The forest-green, ivory and champagne identity is retained with restrained warm accents. See `CHANGELOG-v13.md` for details.

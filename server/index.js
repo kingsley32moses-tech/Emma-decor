@@ -153,7 +153,8 @@ app.post('/api/auth/register',rateLimit,async(req,res)=>{
  const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase(),password=String(req.body?.password||'');
  if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||password.length<10)return res.status(400).json({error:'Provide a name, valid email and password of at least 10 characters.'});
  if(store.users.some(u=>u.email===email))return res.status(409).json({error:'An account with this email already exists.'});
- const user={id:id(),name:name.slice(0,100),email,passwordHash:hashPassword(password),role:'customer',permissions:[],active:true,createdAt:now()};store.users.push(user);audit(user,'account.registered','user',user.id);await persist();
+ const user={id:id(),name:name.slice(0,100),email,passwordHash:hashPassword(password),role:'customer',permissions:[],active:true,createdAt:now()};store.users.push(user);audit(user,'account.registered','user',user.id);
+ try{await persist();}catch(error){store.users=store.users.filter(u=>u.id!==user.id);store.audit=store.audit.filter(a=>!(a.entityId===user.id&&a.action==='account.registered'));console.error('Customer registration could not be persisted:',error.message);return res.status(503).json({error:'We could not save your account just now. Please try again shortly. If this keeps happening, contact Emma’s Decor MW.'});}
  const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{userId:user.id,expires:Date.now()+TOKEN_TTL_MS});res.status(201).json({token,expiresIn: TOKEN_TTL_MS/1000,user:publicUser(user)});
 });
 app.post('/api/auth/login',rateLimit,(req,res)=>{
