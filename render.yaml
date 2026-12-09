@@ -20,3 +20,5 @@ services:
         generateValue: true
       - key: PG_POOL_SIZE
         value: "5"
+      - key: SESSION_TTL_DAYS
+        value: "30"

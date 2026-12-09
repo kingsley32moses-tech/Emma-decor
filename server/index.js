@@ -47,10 +47,15 @@ const pgPool = DATABASE_URL ? new pg.Pool({
   ssl: process.env.PGSSL === 'disable' ? false : (process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined),
   max: Number(process.env.PG_POOL_SIZE || 5), idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000
 }) : null;
-const TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+const configuredSessionTtl = Number(process.env.SESSION_TTL_DAYS || 30);
+const SESSION_TTL_DAYS = Number.isFinite(configuredSessionTtl) ? Math.min(90, Math.max(1, configuredSessionTtl)) : 30;
+const TOKEN_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+// Local development fallback only. Production sessions are persisted in PostgreSQL.
 const sessions = new Map();
 const rateBuckets = new Map();
 app.disable('x-powered-by');
+// Render terminates TLS at its proxy; trust its forwarded client address for rate limiting.
+if (process.env.RENDER) app.set('trust proxy', 1);
 const allowedOrigins=(process.env.ALLOWED_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean);
 app.use(cors({origin:(origin,cb)=>{const sameRenderOrigin=!!process.env.RENDER_EXTERNAL_URL&&origin===process.env.RENDER_EXTERNAL_URL;if(!origin||sameRenderOrigin||allowedOrigins.includes(origin)||(!allowedOrigins.length&&/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)))return cb(null,true);return cb(new Error('Origin not allowed'));}}));
 app.use(express.json({ limit: '1mb' }));
@@ -87,6 +92,12 @@ async function initialise(){
     }
     await pgPool.query(`CREATE TABLE IF NOT EXISTS emma_app_state (state_key text PRIMARY KEY,payload jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT NOW())`);
     await pgPool.query('ALTER TABLE emma_app_state ENABLE ROW LEVEL SECURITY');
+    // Session tokens are stored as SHA-256 hashes, never as reusable bearer tokens.
+    await pgPool.query(`CREATE TABLE IF NOT EXISTS emma_sessions (token_hash char(64) PRIMARY KEY,user_id text NOT NULL,expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT NOW())`);
+    await pgPool.query('CREATE INDEX IF NOT EXISTS emma_sessions_user_id_idx ON emma_sessions(user_id)');
+    await pgPool.query('CREATE INDEX IF NOT EXISTS emma_sessions_expires_at_idx ON emma_sessions(expires_at)');
+    await pgPool.query('ALTER TABLE emma_sessions ENABLE ROW LEVEL SECURITY');
+    await pgPool.query('DELETE FROM emma_sessions WHERE expires_at <= NOW()');
     const result = await pgPool.query("SELECT payload FROM emma_app_state WHERE state_key='primary'");
     if (result.rows[0]) store = { ...emptyStore(), ...result.rows[0].payload };
     else await persist();
@@ -97,11 +108,39 @@ async function initialise(){
   }
   const adminEmail = clean(process.env.ADMIN_EMAIL).toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD || '';
+  const configuredAdminName = clean(process.env.ADMIN_NAME).slice(0, 100);
+  const adminName = configuredAdminName || 'Business Owner';
   if(process.env.NODE_ENV === 'production' && adminEmail && adminPassword.length < 16) throw new Error('ADMIN_PASSWORD must be at least 16 characters in production.');
-  if(adminEmail && adminPassword && !store.users.some(u=>u.email===adminEmail)){
-    store.users.push({id:id(),name:clean(process.env.ADMIN_NAME)||'Business Owner',email:adminEmail,passwordHash:hashPassword(adminPassword),role:'admin',permissions:['*'],createdAt:now(),active:true});
-    await persist();
-    console.log(`Initial admin account created for ${adminEmail}`);
+  if(adminEmail && !/^\S+@\S+\.\S+$/.test(adminEmail)) throw new Error('ADMIN_EMAIL must be a valid email address.');
+  if(adminEmail && adminPassword){
+    const ownerMatches = store.users.filter(user => String(user.email || '').toLowerCase() === adminEmail);
+    if(ownerMatches.length > 1) throw new Error('Multiple accounts use ADMIN_EMAIL. Resolve the duplicate email records before starting the service; no account was promoted.');
+    const existingOwner = ownerMatches[0];
+    if(existingOwner){
+      const wasOwner = existingOwner.role === 'admin' && (existingOwner.permissions || []).includes('*');
+      const passwordChanged = !verifyPassword(adminPassword, existingOwner.passwordHash);
+      const profileChanged = (configuredAdminName && existingOwner.name !== configuredAdminName) || !existingOwner.active;
+      if(!wasOwner || passwordChanged || profileChanged){
+        if(configuredAdminName) existingOwner.name = configuredAdminName;
+        existingOwner.passwordHash = passwordChanged ? hashPassword(adminPassword) : existingOwner.passwordHash;
+        existingOwner.role = 'admin';
+        existingOwner.permissions = ['*'];
+        existingOwner.active = true;
+        existingOwner.updatedAt = now();
+        audit(existingOwner, 'account.owner_access_reconciled', 'user', existingOwner.id);
+        await revokeUserSessions(existingOwner.id);
+        await persist();
+        console.log('Configured business-owner account reconciled; previous sessions revoked.');
+      }
+    } else {
+      const owner = {id:id(),name:adminName,email:adminEmail,passwordHash:hashPassword(adminPassword),role:'admin',permissions:['*'],createdAt:now(),active:true};
+      store.users.push(owner);
+      audit(owner, 'account.owner_created', 'user', owner.id);
+      await persist();
+      console.log('Configured business-owner account created.');
+    }
+  } else if(process.env.NODE_ENV === 'production') {
+    console.warn('ADMIN_EMAIL / ADMIN_PASSWORD are not both configured; owner account bootstrap was skipped.');
   }
 }
 function hashPassword(password, salt=crypto.randomBytes(16).toString('hex')){
@@ -115,19 +154,47 @@ function verifyPassword(password, encoded){
 function rateLimit(req,res,next){
   const key=`${req.ip}:${req.path}`; const t=Date.now(); const b=rateBuckets.get(key)||{start:t,count:0};
   if(t-b.start>60000){b.start=t;b.count=0;} b.count++;rateBuckets.set(key,b);
+  // Prune stale buckets periodically so the map cannot grow forever on a busy service.
+  if(rateBuckets.size>5000){for(const [bucket,value] of rateBuckets){if(t-value.start>120000)rateBuckets.delete(bucket);}}
   if(b.count>30)return res.status(429).json({error:'Too many attempts. Please wait and try again.'}); next();
 }
-function optionalAuth(req,res,next){
-  const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+const tokenHash = token => crypto.createHash('sha256').update(String(token)).digest('hex');
+async function createSession(userId){
+  const token=crypto.randomBytes(32).toString('hex');
+  const expires=Date.now()+TOKEN_TTL_MS;
+  if(pgPool){
+    await pgPool.query('INSERT INTO emma_sessions (token_hash,user_id,expires_at) VALUES ($1,$2,$3)',[tokenHash(token),userId,new Date(expires).toISOString()]);
+  } else sessions.set(token,{userId,expires});
+  return token;
+}
+async function findSession(token){
+  if(!token)return null;
+  if(pgPool){
+    const result=await pgPool.query('SELECT user_id FROM emma_sessions WHERE token_hash=$1 AND expires_at>NOW()',[tokenHash(token)]);
+    return result.rows[0] ? {userId:result.rows[0].user_id} : null;
+  }
   const session=sessions.get(token);
-  if(session && session.expires>=Date.now()) { const user=store.users.find(u=>u.id===session.userId && u.active); if(user) req.user=user; }
-  next();
+  if(!session || session.expires<Date.now()){sessions.delete(token);return null;}
+  return session;
+}
+async function revokeSession(token){
+  if(!token)return;
+  if(pgPool) await pgPool.query('DELETE FROM emma_sessions WHERE token_hash=$1',[tokenHash(token)]);
+  else sessions.delete(token);
+}
+async function revokeUserSessions(userId){
+  if(pgPool) await pgPool.query('DELETE FROM emma_sessions WHERE user_id=$1',[userId]);
+  else for(const [token,session] of sessions) if(session.userId===userId) sessions.delete(token);
 }
 function auth(req,res,next){
-  const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,''); const session=sessions.get(token);
-  if(!session || session.expires<Date.now()){if(token)sessions.delete(token);return res.status(401).json({error:'Please sign in to continue.'});}
-  const user=store.users.find(u=>u.id===session.userId && u.active);
-  if(!user)return res.status(401).json({error:'This account is unavailable.'}); req.user=user; next();
+  (async()=>{
+    const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+    const session=await findSession(token);
+    if(!session)return res.status(401).json({error:'Please sign in to continue.'});
+    const user=store.users.find(u=>u.id===session.userId && u.active);
+    if(!user){await revokeSession(token);return res.status(401).json({error:'This account is unavailable.'});}
+    req.user=user;next();
+  })().catch(next);
 }
 function permit(permission){return (req,res,next)=>{
   const p=req.user.permissions||[]; if(req.user.role==='admin'||p.includes('*')||p.includes(permission))return next();
@@ -140,7 +207,7 @@ function safeEvent(body){
  if(!name||!type||!person||!contact||!validDate(date))return null;
  return {name:name.slice(0,120),type:type.slice(0,60),person:person.slice(0,120),contact:contact.slice(0,180),date,venue:clean(body.venue).slice(0,240),notes:clean(body.notes).slice(0,5000),budget:Math.max(0,Math.min(Number(body.budget)||0,100000000000)),guestCount:Math.max(0,Math.min(parseInt(body.guestCount,10)||0,100000)),selected:Array.isArray(body.selected)?body.selected.slice(0,100):[]};
 }
-app.get('/api/health',async(_,res)=>{try{if(pgPool)await pgPool.query('SELECT 1');res.json({ok:true,service:"Emma's Decor MW API",storage:pgPool?'postgresql-jsonb':'persistent-json-fallback',version:5});}catch(error){console.error('Health check database failure:',error.message);res.status(503).json({ok:false,service:"Emma's Decor MW API",error:'Database unavailable'});}});
+app.get('/api/health',async(_,res)=>{try{if(pgPool)await pgPool.query('SELECT 1');res.json({ok:true,service:"Emma's Decor MW API",storage:pgPool?'postgresql-jsonb':'persistent-json-fallback',version:6});}catch(error){console.error('Health check database failure:',error.message);res.status(503).json({ok:false,service:"Emma's Decor MW API",error:'Database unavailable'});}});
 
 // Customer enquiry intake: authenticated requests are linked to the customer's account. No date is reserved or confirmed.
 app.post('/api/event-requests',rateLimit,auth,async(req,res)=>{
@@ -152,24 +219,25 @@ app.post('/api/event-requests',rateLimit,auth,async(req,res)=>{
 app.post('/api/auth/register',rateLimit,async(req,res)=>{
  const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase(),password=String(req.body?.password||'');
  if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||password.length<10)return res.status(400).json({error:'Provide a name, valid email and password of at least 10 characters.'});
- if(store.users.some(u=>u.email===email))return res.status(409).json({error:'An account with this email already exists.'});
+ if(store.users.some(u=>String(u.email||'').toLowerCase()===email))return res.status(409).json({error:'An account with this email already exists.'});
  const user={id:id(),name:name.slice(0,100),email,passwordHash:hashPassword(password),role:'customer',permissions:[],active:true,createdAt:now()};store.users.push(user);audit(user,'account.registered','user',user.id);
  try{await persist();}catch(error){store.users=store.users.filter(u=>u.id!==user.id);store.audit=store.audit.filter(a=>!(a.entityId===user.id&&a.action==='account.registered'));console.error('Customer registration could not be persisted:',error.message);return res.status(503).json({error:'We could not save your account just now. Please try again shortly. If this keeps happening, contact Emma’s Decor MW.'});}
- const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{userId:user.id,expires:Date.now()+TOKEN_TTL_MS});res.status(201).json({token,expiresIn: TOKEN_TTL_MS/1000,user:publicUser(user)});
+ let token;try{token=await createSession(user.id);}catch(error){console.error('Customer session could not be created:',error.message);return res.status(503).json({error:'Your account was created, but we could not start your session. Please sign in.'});}res.status(201).json({token,expiresIn:TOKEN_TTL_MS/1000,user:publicUser(user)});
 });
-app.post('/api/auth/login',rateLimit,(req,res)=>{
- const email=clean(req.body?.email).toLowerCase(),password=String(req.body?.password||'');const user=store.users.find(u=>u.email===email&&u.active);
+app.post('/api/auth/login',rateLimit,async(req,res)=>{
+ const email=clean(req.body?.email).toLowerCase(),password=String(req.body?.password||'');const user=store.users.find(u=>String(u.email||'').toLowerCase()===email&&u.active);
  if(!user||!verifyPassword(password,user.passwordHash))return res.status(401).json({error:'Email or password is incorrect.'});
- const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{userId:user.id,expires:Date.now()+TOKEN_TTL_MS});res.json({token,expiresIn:TOKEN_TTL_MS/1000,user:publicUser(user)});
+ try{const token=await createSession(user.id);res.json({token,expiresIn:TOKEN_TTL_MS/1000,user:publicUser(user)});}catch(error){console.error('Login session could not be created:',error.message);res.status(503).json({error:'We could not start your session just now. Please try again.'});}
 });
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:publicUser(req.user)}));
 app.patch('/api/auth/me',auth,async(req,res)=>{
  const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase();
  if(name.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({error:'Provide a name and valid email address.'});
- if(store.users.some(u=>u.id!==req.user.id&&u.email===email))return res.status(409).json({error:'That email address is already linked to another account.'});
+ if(req.user.role==='admin' && email !== String(process.env.ADMIN_EMAIL||'').trim().toLowerCase())return res.status(400).json({error:'The business-owner email is managed by the deployment settings. Update ADMIN_EMAIL before changing it here.'});
+ if(store.users.some(u=>u.id!==req.user.id&&String(u.email||'').toLowerCase()===email))return res.status(409).json({error:'That email address is already linked to another account.'});
  req.user.name=name.slice(0,100);req.user.email=email;audit(req.user,'account.profile_updated','user',req.user.id);await persist();res.json({user:publicUser(req.user)});
 });
-app.post('/api/auth/logout',auth,(req,res)=>{const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');sessions.delete(token);res.json({ok:true});});
+app.post('/api/auth/logout',auth,async(req,res)=>{const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');await revokeSession(token);res.json({ok:true});});
 
 app.get('/api/admin/events',auth,permit('events.read.all'),(req,res)=>res.json({events:store.events.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}));
 app.get('/api/events',auth,(req,res)=>{const rows=req.user.role==='admin'||req.user.permissions?.includes('events.read.all')?store.events:store.events.filter(e=>e.customerId===req.user.id);res.json({events:rows});});
@@ -200,7 +268,7 @@ app.post('/api/messages/:eventId',auth,async(req,res)=>{const event=store.events
 app.get('/api/notifications',auth,(req,res)=>res.json({notifications:store.notifications.filter(n=>n.userId===req.user.id||((req.user.role==='admin'||req.user.permissions?.includes('events.read.all'))&&n.userId===null)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}));
 app.patch('/api/notifications/read-all',auth,async(req,res)=>{store.notifications.forEach(n=>{if(n.userId===req.user.id||((req.user.role==='admin'||req.user.permissions?.includes('events.read.all'))&&n.userId===null))n.read=true;});await persist();res.json({ok:true});});
 app.get('/api/team',auth,permit('team.manage'),(req,res)=>res.json({members:store.users.filter(u=>u.role!=='customer').map(publicUser)}));
-app.post('/api/team',auth,permit('team.manage'),async(req,res)=>{const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase(),password=String(req.body?.temporaryPassword||'');const allowed=['events.read.all','events.review','catalogue.manage','inventory.manage','quotes.read','quotes.manage','messages.read.all','team.manage','reports.read'];const permissions=Array.isArray(req.body?.permissions)?[...new Set(req.body.permissions.filter(p=>allowed.includes(p)))]:[];if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||password.length<10)return res.status(400).json({error:'Provide a name, valid email and temporary password of at least 10 characters.'});if(store.users.some(u=>u.email===email))return res.status(409).json({error:'An account with this email already exists.'});const user={id:id(),name,email,passwordHash:hashPassword(password),role:'manager',permissions,active:true,createdAt:now()};store.users.push(user);audit(req.user,'team.member_created','user',user.id);await persist();res.status(201).json({member:publicUser(user)});});
+app.post('/api/team',auth,permit('team.manage'),async(req,res)=>{const name=clean(req.body?.name),email=clean(req.body?.email).toLowerCase(),password=String(req.body?.temporaryPassword||'');const allowed=['events.read.all','events.review','catalogue.manage','inventory.manage','quotes.read','quotes.manage','messages.read.all','team.manage','reports.read'];const permissions=Array.isArray(req.body?.permissions)?[...new Set(req.body.permissions.filter(p=>allowed.includes(p)))]:[];if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||password.length<10)return res.status(400).json({error:'Provide a name, valid email and temporary password of at least 10 characters.'});if(store.users.some(u=>String(u.email||'').toLowerCase()===email))return res.status(409).json({error:'An account with this email already exists.'});const user={id:id(),name,email,passwordHash:hashPassword(password),role:'manager',permissions,active:true,createdAt:now()};store.users.push(user);audit(req.user,'team.member_created','user',user.id);await persist();res.status(201).json({member:publicUser(user)});});
 app.get('/api/admin/summary',auth,permit('reports.read'),(req,res)=>res.json({events:store.events.length,submitted:store.events.filter(e=>e.status==='Submitted').length,confirmed:store.events.filter(e=>e.status==='Confirmed').length,customers:store.users.filter(u=>u.role==='customer').length,quotes:store.quotes.length}));
 // Serve the compiled React application from the same Render web service.
 app.use(express.static(DIST_DIR,{index:false,maxAge:process.env.NODE_ENV==='production'?'1h':0}));

@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {LayoutDashboard, CalendarDays, Sparkles, ClipboardList, MessageCircle, Bell, Settings, LogOut, Search, Plus, ArrowUpRight, ChevronLeft, ChevronRight, Clock, MapPin, Wallet, CheckCircle2, CircleDot, Menu, X, Heart, Flower2, Send, Filter, MoreHorizontal, Image, Users, Package, TrendingUp, Download, Check, ChevronDown, PartyPopper, Eye, EyeOff} from 'lucide-react';
 import './style.css';
+import './design-system.css';
 
 const photo = {
  hero:'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=2000&q=88',

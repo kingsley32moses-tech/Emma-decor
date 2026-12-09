@@ -52,7 +52,7 @@ Production refuses to start without `DATABASE_URL`; local development can use th
 ## Data model and operational boundaries
 
 - Current records are stored in one PostgreSQL JSONB row (`emma_app_state`) to preserve the current application data model. This is not yet a normalized relational schema.
-- Keep the service to one running instance. The current in-memory sessions and JSONB whole-state writes are not safe for multi-instance concurrent operation; a server restart invalidates active sessions.
+- Keep the service to one running instance. Application records still use a single JSONB whole-state row, so multi-instance concurrent writes are not safe. Login sessions are now persisted in the `emma_sessions` PostgreSQL table and survive ordinary Render restarts.
 - Supabase is the production source of truth after migration. Do not run the old Render database and Supabase as competing live write targets.
 - Back up the Supabase database and restrict access to database credentials.
 - The health check confirms database connectivity, not every business workflow.
@@ -61,7 +61,7 @@ Production refuses to start without `DATABASE_URL`; local development can use th
 
 The API supports customer registration/login, customer profile updates, authenticated customer event drafts, event enquiry intake, customer event ownership/listing, event status review, catalogue and inventory API foundations, quote creation, event messages, team member creation and a health endpoint. Only the event enquiry/account/review path is substantially connected to the visible UI. Other admin sections still contain explanatory or preview content. Inventory checks do not reserve stock; availability is advisory; no payment gateway, email/SMS/WhatsApp delivery, quote acceptance, automated reservation, or full operational notification workflow is implemented.
 
-The public website now includes expanded services, occasion, portfolio-inspiration and planning-process sections. Customer registration is exposed directly in desktop navigation and the mobile menu; signed-in customers can save drafts and update their profile through the API. Guest drafts remain local to the browser. The customer account flow does not yet include email verification, password reset, profile photo upload or persistent server-side sessions across backend restarts. Messaging and notifications still include demo/local-only behaviours. Treat this as a deployable pilot foundation, not a fully completed event-management SaaS. Replace sample catalogue entries, prices and photography with business-approved material before public launch. Test customer/admin workflows on desktop and Android after deployment.
+The public website now includes expanded services, occasion, portfolio-inspiration and planning-process sections. Customer registration is exposed directly in desktop navigation and the mobile menu; signed-in customers can save drafts and update their profile through the API. Guest drafts remain local to the browser. The customer account flow does not yet include email verification, password reset or profile photo upload. Production bearer-token sessions are stored as SHA-256 hashes in PostgreSQL, expire after 30 days by default (configurable with `SESSION_TTL_DAYS`, maximum 90), and survive ordinary backend restarts. Local development continues to use in-memory sessions. Messaging and notifications still include demo/local-only behaviours. Treat this as a deployable pilot foundation, not a fully completed event-management SaaS. Replace sample catalogue entries, prices and photography with business-approved material before public launch. Test customer/admin workflows on desktop and Android after deployment.
 
 ### Render database connection diagnostics
 
@@ -69,6 +69,20 @@ At startup, the API prints only the parsed database protocol, hostname, port, an
 
 The `render.yaml` build/start commands apply when the service is created or synchronized from the Blueprint. If the Render dashboard has manually configured build or start commands, those dashboard settings can take precedence. The `yarn` versus `npm` command shown in logs is not itself the cause of a PostgreSQL hostname resolution error.
 
+
+
+### v14 account reliability update
+
+- The configured `ADMIN_EMAIL` is now reconciled against the existing user record at startup. If that email already belongs to a customer or incomplete staff account, that same record is promoted to the business-owner role with full permissions rather than silently skipped or creating a duplicate. The configured `ADMIN_PASSWORD` is applied if it differs; any existing sessions for that account are revoked when owner access or credentials change. Existing customer/event records are not deleted.
+- Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in Render. In production the owner password must contain at least 16 characters. `ADMIN_NAME` is optional; when omitted, an existing owner's name is preserved.
+- Production login sessions are stored in a new `emma_sessions` table as SHA-256 token hashes, with an expiry index and automatic expired-session cleanup at startup. No existing application-state records are migrated or rewritten for this addition. Sessions last 30 days by default; set `SESSION_TTL_DAYS` between 1 and 90 if a different lifetime is required.
+- The API continues using the existing bearer-token frontend contract. The frontend does not need to be replaced, and existing customer accounts can continue signing in.
+- Render's forwarded client IP is trusted when the `RENDER` environment marker is present, so authentication rate limits can distinguish client addresses behind Render's proxy.
+- This does not yet solve multi-instance concurrent writes to the single JSONB application-state row, add password reset/email verification, or change the existing visual design. Keep one Render instance until the application data model is migrated safely.
+
+Before deploying, verify `ADMIN_EMAIL` and `ADMIN_PASSWORD` are configured in Render. If `ADMIN_EMAIL` matches an existing customer account, that account will become the business-owner account on startup; it will not be duplicated. No manual SQL migration is required because the backend creates the new session table automatically.
+
+After the first V14 deployment, users who were signed in before the update may need to sign in once again: V13 sessions existed only in server memory and cannot be carried into the new persistent session table. The existing user accounts and event records remain intact. The business owner should sign in with the configured `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 
 ## v11 platform update
 
