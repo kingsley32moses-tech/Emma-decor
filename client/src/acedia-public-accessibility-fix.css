@@ -1,0 +1,54 @@
+/* WCAG AA contrast corrections for the public-facing homepage and directory.
+   Keep Acedia's established blue identity; only strengthen text contrast. */
+.et-home-page main > section:not(.et-home-hero) p,
+.et-home-page main > section:not(.et-home-hero) li,
+.et-home-page main > section:not(.et-home-hero) small,
+.et-home-page main > section:not(.et-home-hero) .et-role-preview-tags span,
+.et-home-page main > section:not(.et-home-hero) .et-preview-foot {
+  color: #40536a;
+}
+.et-home-page main > section:not(.et-home-hero) h2,
+.et-home-page main > section:not(.et-home-hero) h3,
+.et-home-page main > section:not(.et-home-hero) h4,
+.et-home-page main > section:not(.et-home-hero) b,
+.et-home-page main > section:not(.et-home-hero) strong {
+  color: #172f49;
+}
+.et-home-page main > section:not(.et-home-hero) .eyebrow,
+.et-home-page main > section:not(.et-home-hero) a:not(.et-home-cta):not(.et-home-secondary) {
+  color: #155a9e;
+}
+.et-home-page main > section:not(.et-home-hero) a:focus-visible,
+.et-home-page main > section:not(.et-home-hero) button:focus-visible,
+.ed-directory a:focus-visible,
+.ed-directory button:focus-visible,
+.ed-directory input:focus-visible,
+.ed-directory select:focus-visible {
+  outline: 3px solid #155a9e;
+  outline-offset: 3px;
+}
+.et-home-page .et-help-grid details summary,
+.et-home-page .et-role-preview-tabs button,
+.et-home-page .et-role-preview-tags span {
+  color: #243b53;
+}
+.et-home-page .et-home-cta,
+.et-home-page .et-home-cta.large,
+.ed-directory .public-search button.primary,
+.ed-directory .school-join-cta {
+  color: #fff;
+  background-color: #175fbd;
+  border-color: #175fbd;
+}
+.ed-directory .public-school-profile-link {
+  color: #124f91;
+  background: #fff;
+  border: 1px solid #8aa9c8;
+  border-radius: 7px;
+  padding: 9px 12px;
+  font-weight: 700;
+}
+.ed-directory .public-school-profile-link:hover {
+  color: #0d3d70;
+  background: #edf5ff;
+}

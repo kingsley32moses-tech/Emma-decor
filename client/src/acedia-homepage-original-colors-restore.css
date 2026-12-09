@@ -1,0 +1,31 @@
+/* Restore Acedia's original blue-and-white public homepage identity.
+   Scoped to the public landing page; authenticated product pages retain their current styling. */
+.et-home-page{background:#fff!important;color:#172b42!important}
+.et-home-page .et-home-nav{background:rgba(255,255,255,.96)!important;border-bottom:1px solid #e7edf4!important}
+.et-home-page .et-home-nav .brand,.et-home-page .et-home-footer .brand{color:#17334f!important}
+.et-home-page .et-home-nav .brand-mark,.et-home-page .et-home-footer .brand-mark{background:linear-gradient(145deg,#e2efff,#c8def9)!important;color:#205a9b!important;box-shadow:inset 0 0 0 1px #c3d8f0!important}
+.et-home-page .et-home-nav nav a,.et-home-page .et-login-link{color:#536b84!important}
+.et-home-page .et-home-nav nav a:hover,.et-home-page .et-login-link:hover{color:#1f62ad!important}
+.et-home-page .et-home-hero{color:#fff!important;background:linear-gradient(128deg,#153b64 0%,#205e91 64%,#176f82 100%)!important}
+.et-home-page .et-home-hero-copy h1{color:#fff!important}
+.et-home-page .et-home-hero-copy h1 em{color:#c9e2ff!important}
+.et-home-page .et-home-hero-copy>p{color:#e5effa!important}
+.et-home-page .et-home-kicker{color:#f4f8ff!important;background:rgba(255,255,255,.13)!important;border-color:rgba(255,255,255,.34)!important}
+.et-home-page .et-home-hero-actions .et-home-cta.large{background:#2878e8!important;border:1px solid #4b91f0!important;color:#fff!important}
+.et-home-page .et-home-hero .et-home-secondary{background:rgba(8,35,64,.28)!important;border:1px solid rgba(255,255,255,.58)!important;color:#fff!important;box-shadow:none!important;opacity:1!important}
+.et-home-page .et-home-hero .et-home-secondary svg{color:#fff!important;opacity:1!important}
+.et-home-page .et-home-proof{color:#e7f1fc!important}
+.et-home-page .et-home-proof svg{color:#b9dcff!important}
+.et-home-page .et-product-showcase,.et-home-page .et-capabilities-section,.et-home-page .et-home-roles,.et-home-page .et-role-preview{background:#fff!important;border-color:#e8eef5!important}
+.et-home-page .et-showcase-copy h2,.et-home-page .et-capabilities-head h2,.et-home-page .et-home-section-head h2,.et-home-page .et-role-preview-heading h2,.et-home-page .et-how-intro h2,.et-home-page .et-home-bottom h2{color:#172f49!important}
+.et-home-page .et-showcase-copy>p,.et-home-page .et-capabilities-head>p,.et-home-page .et-home-section-head>p,.et-home-page .et-role-preview-heading>p,.et-home-page .et-how-intro>p{color:#657a90!important}
+.et-home-page .et-directory-promo,.et-home-page .et-home-bottom{border-color:#d8e6f5!important;background:linear-gradient(120deg,#f0f6fd,#e8f2fc)!important}
+.et-home-page .et-directory-promo h2,.et-home-page .et-home-bottom h2{color:#173957!important}
+.et-home-page .et-directory-promo p,.et-home-page .et-home-bottom p{color:#60768d!important}
+.et-home-page .et-help-section{background:#f5f8fc!important;color:#172b42!important}
+.et-home-page .et-help-grid details{background:#fff!important;border-color:#e2eaf3!important}
+.et-home-page .et-help-grid summary{color:#294762!important}
+.et-home-page .et-help-grid details p{color:#6d8196!important}
+.et-home-page .et-home-footer{background:#fff!important;border-color:#e5ebf2!important;color:#71849a!important}
+.et-home-page .et-home-cta,.et-home-page .et-home-cta.large{background:linear-gradient(135deg,#286fc1,#1d5aa5)!important;border-color:#225fa9!important;color:#fff!important}
+.et-home-page .et-home-cta svg,.et-home-page .et-home-cta.large svg{color:#fff!important}

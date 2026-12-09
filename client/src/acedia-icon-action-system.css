@@ -1,0 +1,64 @@
+/* Acedia icon and action language — restrained blue/white SaaS styling */
+:root{
+  --ac-icon-blue:#2475e8;
+  --ac-icon-blue-dark:#185fc0;
+  --ac-icon-tint:#edf5ff;
+  --ac-icon-line:#dce8f6;
+  --ac-icon-ink:#24415f;
+}
+/* Consistent icon sizing and alignment inside interactive controls. */
+.primary,.secondary,.small-button,.text-button,.banner-button,.sr-outline,
+.nav-link,.operation-tabs button,.notification-filters button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+}
+.primary svg,.secondary svg,.small-button svg,.text-button svg,.banner-button svg,
+.sr-outline svg,.nav-link svg,.operation-tabs button svg,.notification-filters button svg{
+  flex:0 0 auto;stroke-width:1.9;
+}
+.primary,.secondary,.small-button{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.primary:not(:disabled):hover,.secondary:not(:disabled):hover,.small-button:not(:disabled):hover{transform:translateY(-1px)}
+.primary:focus-visible,.secondary:focus-visible,.small-button:focus-visible,.text-button:focus-visible,
+.icon-button:focus-visible,.nav-link:focus-visible,.role-workspace-card:focus-visible,
+button:focus-visible{outline:3px solid rgba(36,117,232,.24);outline-offset:2px}
+/* Icon-only controls should feel like deliberate compact tools, not bare glyphs. */
+.icon-button{width:38px;height:38px;border-radius:11px;background:#fff;border:1px solid var(--ac-icon-line);color:#55708e;box-shadow:0 1px 2px rgba(25,57,94,.035);transition:all .16s ease}
+.icon-button svg{width:17px;height:17px;stroke-width:1.9}
+.icon-button:hover{background:var(--ac-icon-tint);border-color:#bfd5f1;color:var(--ac-icon-blue);transform:translateY(-1px)}
+/* Primary actions: clear hierarchy with a compact icon rhythm. */
+.primary{min-height:40px;padding:0 15px;border-radius:10px;font-weight:720;letter-spacing:-.1px;box-shadow:0 3px 9px rgba(36,117,232,.10)}
+.primary svg{width:16px;height:16px}
+.secondary{min-height:39px;padding:0 14px;border-radius:10px;background:#f4f8fd;border:1px solid #e0eaf6;color:#355777}
+.secondary:hover{background:#edf5ff;border-color:#cbdcf1;color:#1f64b9}
+.text-button{min-height:32px;padding:4px 7px;border-radius:7px;color:var(--ac-icon-blue-dark)}
+.text-button:hover{background:#f0f6ff;color:#124f9f}
+/* Data cards: give each metric a small, consistent icon tile. */
+.stat-top>svg{width:34px;height:34px;padding:8px;border-radius:10px;background:var(--ac-icon-tint);color:var(--ac-icon-blue);stroke-width:1.9}
+/* Workspace shortcuts: arrow becomes a clear affordance in a soft icon wrapper. */
+.dashboard-module-hub .role-workspace-card{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left}
+.dashboard-module-hub .role-workspace-card>span{min-width:0}
+.dashboard-module-hub .role-workspace-card>svg{flex:0 0 auto;width:34px;height:34px;padding:9px;border-radius:10px;background:var(--ac-icon-tint);color:var(--ac-icon-blue)!important;stroke-width:1.9;transition:transform .16s ease,background .16s ease}
+.dashboard-module-hub .role-workspace-card:hover>svg{transform:translate(2px,-2px);background:#e2efff}
+/* Section-level icons and small icon wrappers used across feature modules. */
+.panel-head>svg,.panel-head>div>svg{flex:0 0 auto;color:var(--ac-icon-blue);background:var(--ac-icon-tint);padding:7px;width:34px;height:34px;border-radius:10px}
+.empty-icon,.sr-empty>span,.notification-empty>span,.contact-empty>svg,.reader-fallback>svg{
+  display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:var(--ac-icon-tint);color:var(--ac-icon-blue);border:1px solid #e0ecfa
+}
+.empty-icon svg,.sr-empty>span svg,.notification-empty>span svg{width:22px;height:22px;stroke-width:1.8}
+.file-icon,.assignment-symbol,.help-icon,.page-title-icon,.school-management-icon,.sm-area-icon{
+  color:var(--ac-icon-blue)
+}
+/* Sidebar and page identity use the same measured icon weight. */
+.nav-link{border-radius:9px;min-height:39px}
+.nav-link svg{width:17px;height:17px}
+.page-title-icon{display:inline-grid;place-items:center;width:39px;height:39px;border-radius:11px;background:var(--ac-icon-tint);border:1px solid var(--ac-icon-line);margin-right:10px;vertical-align:middle}
+.page-title-icon svg{width:20px;height:20px;stroke-width:1.85}
+/* Status symbols stay semantically coloured; brand/action icons remain blue. */
+@media(max-width:760px){
+ .icon-button{width:36px;height:36px}
+ .primary,.secondary{min-height:42px}
+ .dashboard-module-hub .role-workspace-card>svg{width:32px;height:32px}
+}
+@media(prefers-reduced-motion:reduce){
+ .primary,.secondary,.small-button,.icon-button,.dashboard-module-hub .role-workspace-card>svg{transition:none!important}
+ .primary:not(:disabled):hover,.secondary:not(:disabled):hover,.small-button:not(:disabled):hover,.icon-button:hover{transform:none}
+}

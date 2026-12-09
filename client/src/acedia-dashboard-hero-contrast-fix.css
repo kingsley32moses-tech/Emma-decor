@@ -1,0 +1,48 @@
+/* Dashboard hero contrast correction — intentionally imported last.
+   Dark-blue dashboard banners always use light foreground text so later
+   global heading rules cannot reduce contrast. */
+.content .welcome-banner,
+.content .welcome-banner * {
+  color: #f7fbff;
+}
+.content .welcome-banner h1,
+.content .welcome-banner h2,
+.content .welcome-banner h3,
+.content .welcome-banner strong,
+.content .welcome-banner b {
+  color: #ffffff !important;
+}
+.content .welcome-banner p,
+.content .welcome-banner .banner-description {
+  color: #e1edf9 !important;
+}
+.content .welcome-banner .eyebrow,
+.content .welcome-banner .eyebrow.light,
+.content .welcome-banner .section-eyebrow {
+  color: #c5ddf7 !important;
+}
+.content .welcome-banner .banner-button,
+.content .welcome-banner a.banner-button,
+.content .welcome-banner button.banner-button {
+  background: #ffffff !important;
+  border: 1px solid #ffffff !important;
+  color: #174f86 !important;
+}
+.content .welcome-banner .banner-button:hover,
+.content .welcome-banner a.banner-button:hover,
+.content .welcome-banner button.banner-button:hover {
+  background: #eaf3ff !important;
+  border-color: #eaf3ff !important;
+  color: #123f70 !important;
+}
+.content .welcome-banner svg {
+  color: #e5f1ff !important;
+}
+@media (max-width: 680px) {
+  .content .welcome-banner h1,
+  .content .welcome-banner h2,
+  .content .welcome-banner h3 {
+    color: #ffffff !important;
+  }
+  .content .welcome-banner p { color: #e1edf9 !important; }
+}

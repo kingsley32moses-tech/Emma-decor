@@ -1,28 +1,22 @@
 {
-  "name": "emmas-decor-mw",
+  "name": "acedia",
+  "version": "1.0.0",
   "private": true,
-  "version": "1.10.0",
-  "type": "module",
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview",
-    "server": "node server/index.js",
-    "migrate:json-to-postgres": "node server/migrate-json-to-postgres.js",
-    "start": "node server/index.js",
-    "migrate:postgres-to-supabase": "node server/migrate-postgres-to-supabase.js"
+    "dev": "concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "preflight": "node scripts/preflight.mjs",
+    "audit": "node scripts/source-audit.mjs && node scripts/role-workflow-audit.mjs",
+    "test:regressions": "node --test scripts/regression-bugs.test.mjs scripts/academic-mastery.test.mjs"
   },
-  "dependencies": {
-    "@vitejs/plugin-react": "4.3.4",
-    "vite": "5.4.14",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "lucide-react": "^0.468.0",
-    "express": "^4.21.2",
-    "cors": "^2.8.5",
-    "pg": "^8.13.1"
+  "devDependencies": {
+    "concurrently": "^9.1.2"
   },
-  "devDependencies": {},
   "engines": {
     "node": ">=20"
   }

@@ -1,0 +1,194 @@
+/* Acedia usability finish — additive presentation layer.
+   Keep shared controls predictable without changing routes, data, or permissions. */
+:root {
+  --ac-control-radius: 10px;
+  --ac-focus-ring: 0 0 0 3px rgba(36, 120, 212, .16);
+}
+
+/* Consistent, readable interaction states across every authenticated workspace. */
+.app-shell :is(button, input, select, textarea, a) {
+  -webkit-tap-highlight-color: transparent;
+}
+.app-shell :is(button, .nav-link, .icon-button, .top-avatar) {
+  touch-action: manipulation;
+}
+.app-shell :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 2px solid #2478d4 !important;
+  outline-offset: 2px;
+}
+.app-shell :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.app-shell button:disabled,
+.app-shell [aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: .62;
+  transform: none !important;
+}
+.app-shell :is(.primary, .secondary, .icon-button, .nav-link) {
+  transition: background-color .16s ease, border-color .16s ease,
+              color .16s ease, box-shadow .16s ease;
+}
+.app-shell .nav-link {
+  min-height: 42px;
+  line-height: 1.35;
+}
+.app-shell .panel,
+.app-shell .card,
+.app-shell .stat-card {
+  min-width: 0;
+}
+.app-shell .content {
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+.app-shell .page-heading .page-title {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.app-shell .panel :is(h2, h3, h4),
+.app-shell .card :is(h2, h3, h4) {
+  text-wrap: pretty;
+}
+
+/* Phone header: preserve the current page label and make search a clear icon
+   action instead of squeezing three tiny text controls into one row. */
+@media (max-width: 650px) {
+  .app-shell .topbar {
+    min-height: 60px;
+    height: auto;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .app-shell .topbar .mobile-menu,
+  .app-shell .topbar .icon-button,
+  .app-shell .topbar .top-avatar {
+    flex: 0 0 40px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+  .app-shell .breadcrumbs {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11px;
+  }
+  .app-shell .top-actions {
+    gap: 7px;
+  }
+  .app-shell .topbar .searchbox {
+    flex: 0 0 40px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    justify-content: center;
+    padding: 0;
+    border-radius: 10px;
+  }
+  .app-shell .topbar .searchbox > svg,
+  .app-shell .topbar .searchbox input {
+    display: none;
+  }
+  .app-shell .topbar .searchbox .workspace-search-trigger {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .app-shell .content {
+    padding-top: 22px;
+  }
+}
+
+@media (max-width: 390px) {
+  .app-shell .topbar {
+    gap: 6px;
+    padding-inline: 9px;
+  }
+  .app-shell .topbar .mobile-menu,
+  .app-shell .topbar .icon-button,
+  .app-shell .topbar .top-avatar,
+  .app-shell .topbar .searchbox,
+  .app-shell .topbar .searchbox .workspace-search-trigger {
+    flex-basis: 36px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+  }
+  .app-shell .topbar .searchbox .workspace-search-trigger {
+    padding: 0;
+  }
+  .app-shell .breadcrumbs {
+    font-size: 10px;
+  }
+  .app-shell .content {
+    padding-inline: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .app-shell *::before, .app-shell *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Clearer role-based navigation hierarchy. Keep the sidebar compact and scannable. */
+.app-shell .nav-scroll {
+  padding: 10px 12px 18px;
+  scrollbar-gutter: stable;
+}
+.app-shell .nav-group {
+  margin: 0 0 15px;
+  padding: 0 0 11px;
+  border-bottom: 1px solid #edf1f5;
+}
+.app-shell .nav-group:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.app-shell .nav-label {
+  padding: 9px 10px 7px;
+  color: #758398;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .095em;
+  line-height: 1.3;
+}
+.app-shell .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 43px;
+  margin: 2px 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  text-align: left;
+}
+.app-shell .nav-link > span:not(.nav-count) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.app-shell .nav-link.active {
+  font-weight: 700;
+}
+.app-shell .nav-count {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+@media (max-width: 900px) {
+  .app-shell .nav-scroll { padding: 10px 12px 22px; }
+  .app-shell .nav-link { min-height: 46px; }
+}

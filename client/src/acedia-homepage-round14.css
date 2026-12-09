@@ -1,0 +1,24 @@
+/* Round 14: clearer product story and a more useful landing-page capability overview. */
+.et-capabilities-section{padding:88px max(22px,calc((100% - 1240px)/2)) 94px;background:#fff;border-top:1px solid #e8eef5;border-bottom:1px solid #e8eef5}
+.et-capabilities-head{max-width:700px;margin:0 auto 36px;text-align:center}
+.et-capabilities-head .eyebrow{display:inline-flex;align-items:center;gap:9px;color:#4774a8;font-size:10px;font-weight:800;letter-spacing:1.45px}
+.et-capabilities-head .eyebrow:before{content:"";width:18px;height:1px;background:#2878e8}
+.et-capabilities-head h2{margin:13px 0 12px;color:#172b42;font-size:clamp(31px,3.6vw,45px);line-height:1.1;letter-spacing:-1.9px}
+.et-capabilities-head p{margin:0;color:#68798d;font-size:14px;line-height:1.75}
+.et-capabilities-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:1240px;margin:auto}
+.et-capabilities-grid article{min-width:0;min-height:222px;display:flex;flex-direction:column;align-items:flex-start;padding:23px 22px 20px;border:1px solid #e2eaf4;border-radius:13px;background:linear-gradient(150deg,#fff 0%,#fbfdff 100%);box-shadow:0 7px 22px rgba(26,52,82,.035);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.et-capabilities-grid article:hover{transform:translateY(-3px);border-color:#c7d9ee;box-shadow:0 14px 30px rgba(26,52,82,.075)}
+.et-capability-icon{display:grid;place-items:center;width:43px;height:43px;border:1px solid #dce9f8;border-radius:12px;background:#f0f6ff;color:#286db5}
+.et-capability-icon svg{width:20px;height:20px;stroke-width:1.9}
+.et-capabilities-grid article small{display:block;margin-top:17px;color:#6c88a8;font-size:9px;font-weight:800;letter-spacing:1.15px}
+.et-capabilities-grid h3{margin:5px 0 7px;color:#1b3048;font-size:17px;letter-spacing:-.45px}
+.et-capabilities-grid p{margin:0;color:#6b7b8e;font-size:12px;line-height:1.7}
+.et-capabilities-grid article>a{display:inline-flex;align-items:center;gap:6px;margin-top:auto;padding-top:15px;color:#236bb3;font-size:10px;font-weight:750;text-decoration:none}
+.et-capabilities-grid article>a:hover{text-decoration:underline}
+/* Avoid suggesting that sample dashboard values are real platform-wide metrics. */
+.et-preview-stats>div{min-width:0}
+.et-preview-stats b{font-size:clamp(13px,1.5vw,20px);letter-spacing:-.45px;white-space:normal}
+.et-preview-stats i{font-style:normal}
+@media(max-width:900px){.et-capabilities-section{padding:68px 22px 72px}.et-capabilities-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.et-capabilities-section{padding:54px 17px 58px}.et-capabilities-head{text-align:left;margin:0 0 22px}.et-capabilities-head h2{font-size:30px;letter-spacing:-1.4px}.et-capabilities-head p{font-size:12px;line-height:1.65}.et-capabilities-grid{grid-template-columns:1fr 1fr;gap:9px}.et-capabilities-grid article{min-height:225px;padding:15px 12px 13px;border-radius:10px}.et-capability-icon{width:36px;height:36px;border-radius:10px}.et-capability-icon svg{width:17px;height:17px}.et-capabilities-grid article small{font-size:7px;letter-spacing:.8px;margin-top:13px}.et-capabilities-grid h3{font-size:13px;line-height:1.3;margin:5px 0 6px}.et-capabilities-grid p{font-size:10px;line-height:1.55}.et-capabilities-grid article>a{font-size:9px;padding-top:12px}.et-preview-stats b{font-size:clamp(10px,3vw,13px)}.et-preview-stats i{font-size:6px}}
+@media(max-width:360px){.et-capabilities-grid{grid-template-columns:1fr}.et-capabilities-grid article{min-height:0}.et-capabilities-grid article>a{padding-top:14px}}
