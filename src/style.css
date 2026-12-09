@@ -109,3 +109,59 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 @media(max-width:1000px){.services-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-grid{grid-template-rows:210px 210px}}
 @media(max-width:800px){.services-section,.portfolio-section,.process-section,.promise-section{padding:75px 7%}.portfolio-heading{display:block}.portfolio-heading>p{margin-top:16px}.portfolio-grid{grid-template-columns:1fr 1fr;grid-template-rows:300px 190px 190px}.portfolio-grid .portfolio-feature{grid-column:span 2;grid-row:auto}.promise-section{grid-template-columns:1fr;gap:20px}.site-footer{align-items:flex-start}.footer-links{width:100%;gap:18px}}
 @media(max-width:560px){.services-grid{grid-template-columns:1fr 1fr;gap:8px}.services-grid article{padding:18px 14px;min-height:220px}.services-grid h3{font-size:18px}.services-grid p{font-size:9px}.portfolio-grid{gap:8px;grid-template-rows:230px 165px 165px}.portfolio-grid figcaption{left:12px;bottom:13px}.portfolio-grid figcaption b{font-size:18px}.process-grid{grid-template-columns:1fr;gap:17px}.process-grid article{padding-top:15px}.process-grid h3{font-size:20px}.promise-section>p{font-size:17px}.footer-links{gap:13px}.footer-links a,.footer-links button{font-size:9px}.site-header{padding:0 6%}.mobile-drawer{top:70px}.workspace-signin{font-size:9px}.workspace-head-actions{gap:8px}}
+
+/* v11 platform refinement: consistent, balanced portfolio and mobile-first navigation */
+.site-header{position:relative;z-index:40}
+.mobile-drawer{position:fixed;inset:70px 0 0;z-index:39;overflow-y:auto;align-content:start;padding:26px 7% 40px;background:#f8f7f2;min-height:calc(100dvh - 70px)}
+.mobile-drawer a,.mobile-drawer>button:not(.btn){font-size:15px;padding:17px 0}
+.mobile-drawer .btn{min-height:54px;justify-content:center}
+.mobile-menu{position:relative;z-index:41}
+.portfolio-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:250px 250px;}
+.portfolio-grid .portfolio-feature{grid-row:auto}
+.portfolio-grid figure{min-height:0}
+.portfolio-grid img{display:block;background:#d8d5cb}
+.message-event-select{display:flex;align-items:center;gap:14px;max-width:520px;margin:0 0 16px;font-size:11px;color:#70786e}
+.message-event-select select,.form-grid select{width:100%;min-width:0;border:1px solid #e4e4dd;background:#fbfbf8;padding:12px;font-size:11px;color:#333}
+.message-event-select select{max-width:360px}
+.chat-bubble{white-space:pre-wrap;overflow-wrap:anywhere}
+.quote-record{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px;border-bottom:1px solid #eee}
+.quote-record:last-child{border-bottom:0}
+.quote-record h3{font:27px 'Playfair Display';font-weight:500;margin:7px 0}
+.quote-record p{font-size:10px;color:#72796f;line-height:1.6}
+.quote-record small{font-size:9px;color:#9a9f96}
+.quote-actions{display:flex;gap:8px;flex-wrap:wrap}
+.quote-builder{margin-top:16px}
+.quote-builder h3{font:24px 'Playfair Display';font-weight:500;margin:0 0 8px}
+.quote-builder-footer{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-top:22px;padding-top:18px;border-top:1px solid #eee}
+.quote-builder-footer>b{font:20px 'Playfair Display';font-weight:500}
+.faq-section{padding:95px 8%;background:#f2f0e9}
+.faq-layout{display:grid;grid-template-columns:.8fr 1.2fr;gap:8%;align-items:start}
+.faq-layout h2{font:clamp(36px,4vw,58px) 'Playfair Display';font-weight:500;line-height:1.08;margin:18px 0}
+.faq-list details{border-top:1px solid #d9d7ce;padding:18px 0}
+.faq-list details:last-child{border-bottom:1px solid #d9d7ce}
+.faq-list summary{cursor:pointer;list-style:none;font:19px 'Playfair Display';color:#29332b;display:flex;justify-content:space-between;gap:15px}
+.faq-list summary::-webkit-details-marker{display:none}
+.faq-list summary:after{content:'+';font:20px 'DM Sans';color:#a18b68}
+.faq-list details[open] summary:after{content:'−'}
+.faq-list p{font-size:12px;line-height:1.8;color:#777d73;max-width:600px;margin:13px 0 0}
+@media(max-width:800px){.portfolio-grid{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,190px)}.faq-section{padding:75px 7%}.faq-layout{grid-template-columns:1fr;gap:20px}}
+@media(max-width:560px){.portfolio-grid{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,165px)}.quote-record{align-items:flex-start;flex-direction:column;padding:16px}.quote-builder-footer{align-items:stretch;flex-direction:column}.quote-builder-footer .btn{width:100%;justify-content:center}.message-event-select{align-items:stretch;flex-direction:column;gap:7px}.message-event-select select{max-width:none}.mobile-drawer{inset:70px 0 0}}
+.inventory-manager,.team-manager{margin-top:16px}
+.inventory-records,.team-list{margin-top:22px;border-top:1px solid #ecece6}
+.inventory-record,.team-member{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 4px;border-bottom:1px solid #ecece6;font-size:11px}
+.inventory-record b,.inventory-record small,.team-member b,.team-member small{display:block}
+.inventory-record small,.team-member small{font-size:9px;color:#92988f;margin-top:4px}
+.inventory-record>span,.team-member>span{font-weight:600;color:#66745f;white-space:nowrap}
+.team-manager h3{font:24px 'Playfair Display';font-weight:500;margin:0 0 8px}
+.team-member{justify-content:flex-start}
+.team-member>div:nth-child(2){flex:1}
+.status-select{border:1px solid #e4e4dd;background:#fff;padding:8px;font-size:9px;color:#66745f;max-width:170px}
+@media(max-width:560px){.inventory-record,.team-member{align-items:flex-start}.team-member>span{font-size:8px}.status-select{max-width:145px}}
+.quote-history{margin-top:16px}
+.quote-history-row{display:flex;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #ededE7}
+.quote-history-row>div{flex:1;min-width:0}
+.quote-history-row b,.quote-history-row small{display:block}
+.quote-history-row b{font-size:10px}
+.quote-history-row small{font-size:9px;color:#92988f;margin-top:4px}
+.quote-history-row strong{font-size:10px;white-space:nowrap}
+@media(max-width:560px){.quote-history-row{flex-wrap:wrap}.quote-history-row>div{flex-basis:100%}}

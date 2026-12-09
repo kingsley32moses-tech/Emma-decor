@@ -69,3 +69,35 @@ At startup, the API prints only the parsed database protocol, hostname, port, an
 
 The `render.yaml` build/start commands apply when the service is created or synchronized from the Blueprint. If the Render dashboard has manually configured build or start commands, those dashboard settings can take precedence. The `yarn` versus `npm` command shown in logs is not itself the cause of a PostgreSQL hostname resolution error.
 
+
+## v11 platform update
+
+The v11 update builds on the existing Emma's Decor MW React/Express project and keeps the forest-green, warm-ivory and champagne-gold identity. It does not replace the project or reset the JSONB application data model.
+
+### Connected customer and business workflows
+
+- Customer registration and sign-in remain public self-service flows; public registration always creates a `customer` role. Business-owner access is bootstrapped separately with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+- Authenticated customers can create and review their own event requests and drafts, update their profile, exchange event-linked messages, and review proposals sent by the business.
+- Business owners can review event requests, update their workflow status, create and send itemised proposals, maintain basic inventory records, and create staff accounts with explicit permissions.
+- Customer quote responses (`Accepted` or `Declined`) are recorded against the proposal. This is not an electronic contract or payment.
+- Notifications created for a customer account can be loaded and marked read from that account.
+- The mobile navigation is now a full-screen drawer; the portfolio uses a balanced six-tile layout and image fallbacks are provided for the key event photographs.
+
+### Important production boundaries
+
+This is an expanded operational platform foundation, not a complete automated booking/payment system. The following still need separate implementation and business configuration before being advertised as available:
+
+- Payment collection, deposits, refunds, invoices and receipts.
+- Automated email, SMS or WhatsApp delivery.
+- Password reset, email verification and forced first-login password change for staff.
+- Real-time message delivery/push notifications (messages are persisted and load when the conversation is opened/refreshed).
+- Inventory reservations, stock movements, rental returns and date-conflict prevention. The current inventory feature records on-hand quantities only.
+- Multi-line quote editor, PDF quote/invoice generation, signatures and payment terms enforcement. The current quote builder creates one priced line at a time.
+- Actual completed-work portfolio photography, approved service descriptions and verified prices. Current image references and catalogue prices remain illustrative and should be replaced with business-approved material.
+
+### v11 verification
+
+- `node --check server/index.js` passes.
+- The React JSX source was parsed/transpiled with the installed TypeScript JSX parser without syntax diagnostics.
+- A full Vite production build could not be run in the preparation environment because npm registry DNS/network access was unavailable (`EAI_AGAIN`). Run `npm install` and `npm run build` in Render or a network-connected local environment before deploying.
+- After deployment, test customer registration, login, event submission, account-linked messages, quote delivery/response, staff permissions and inventory creation against the live Supabase-backed service.
