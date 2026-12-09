@@ -142,10 +142,10 @@ function safeEvent(body){
 }
 app.get('/api/health',async(_,res)=>{try{if(pgPool)await pgPool.query('SELECT 1');res.json({ok:true,service:"Emma's Decor MW API",storage:pgPool?'postgresql-jsonb':'persistent-json-fallback',version:5});}catch(error){console.error('Health check database failure:',error.message);res.status(503).json({ok:false,service:"Emma's Decor MW API",error:'Database unavailable'});}});
 
-// Public enquiry intake: a request is received, but no date is reserved or confirmed.
-app.post('/api/event-requests',rateLimit,optionalAuth,async(req,res)=>{
+// Customer enquiry intake: authenticated requests are linked to the customer's account. No date is reserved or confirmed.
+app.post('/api/event-requests',rateLimit,auth,async(req,res)=>{
  const data=safeEvent(req.body||{}); if(!data)return res.status(400).json({error:'Event name, occasion, contact name, phone or email, and a valid future preferred date are required.'});
- const event={id:id(),...data,status:'Submitted',createdAt:now(),updatedAt:now(),customerId:req.user?.id||null,source:'public-enquiry'};
+ const event={id:id(),...data,status:'Submitted',createdAt:now(),updatedAt:now(),customerId:req.user.id,source:'customer-enquiry'};
  store.events.push(event);store.notifications.push({id:id(),userId:null,eventId:event.id,title:'New event enquiry',body:`${event.name} has been submitted for review.`,createdAt:now(),read:false});
  audit(null,'event.submitted','event',event.id);await persist();res.status(201).json({received:true,event:{id:event.id,status:event.status,createdAt:event.createdAt},message:'Your enquiry has been received. The date is not confirmed until the business approves it.'});
 });

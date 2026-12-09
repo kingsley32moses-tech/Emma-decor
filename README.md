@@ -101,3 +101,14 @@ This is an expanded operational platform foundation, not a complete automated bo
 - The React JSX source was parsed/transpiled with the installed TypeScript JSX parser without syntax diagnostics.
 - A full Vite production build could not be run in the preparation environment because npm registry DNS/network access was unavailable (`EAI_AGAIN`). Run `npm install` and `npm run build` in Render or a network-connected local environment before deploying.
 - After deployment, test customer registration, login, event submission, account-linked messages, quote delivery/response, staff permissions and inventory creation against the live Supabase-backed service.
+
+
+## v12 customer journey and design update
+
+The customer event journey is now deliberately separated into three steps: (1) choose an occasion, (2) browse and shortlist styling elements, and (3) complete the event brief and submit it. The public “Begin planning” action opens a dedicated customer registration page for guests; after successful registration the customer enters the occasion-selection step. Existing customers can sign in on the same dedicated page. Event submissions require an authenticated customer account and are stored against that customer, so the request appears in their My events area and can receive status updates.
+
+The customer-facing workflow is: submit an event request → business reviews it → business prepares and sends a proposal → customer accepts or declines the proposal → business confirms the event after final arrangements are agreed. The customer can use My events and Refresh status to see the latest event status; account notifications are refreshed when the customer opens the relevant areas. A submitted enquiry or accepted quote does not itself reserve a date.
+
+The v12 update also adds a dedicated responsive registration/sign-in screen, sharper editorial styling, improved occasion cards, separate styling catalogue stage, clearer optional/required fields, and more explicit event progress guidance.
+
+Before deployment, run `npm install` and `npm run build` in the project directory, then deploy the same project root to Render. Keep the existing Supabase `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` environment variables. No schema migration is introduced by this frontend and request-flow update.
